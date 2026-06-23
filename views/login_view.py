@@ -1,4 +1,5 @@
 import flet as ft
+import hashlib 
 from database.firebase_config import db
 
 def obtener_login_view(page: ft.Page, on_login_success):
@@ -29,11 +30,14 @@ def obtener_login_view(page: ft.Page, on_login_success):
 
     def intentar_login(e):
         usr = str(input_usuario.value).strip() 
-        pwd = str(input_password.value).strip()
+        pwd_plano = str(input_password.value).strip()
 
-        if not usr or not pwd:
+        if not usr or not pwd_plano:
             mostrar_error("Por favor, ingresa tu usuario y contraseña.")
             return
+
+        # ENCRIPTAMOS LA CONTRASEÑA ESCRITA ANTES DE COMPARARLA
+        pwd_encriptado = hashlib.sha256(pwd_plano.encode()).hexdigest()
 
         try:
             doc_ref = db.collection("usuarios").document(usr).get()
@@ -41,7 +45,8 @@ def obtener_login_view(page: ft.Page, on_login_success):
             if doc_ref.exists:
                 datos_usuario = doc_ref.to_dict()
                 
-                if datos_usuario.get("pwd") == pwd:
+                # Comparamos HASH con HASH (jamás texto plano)
+                if datos_usuario.get("pwd") == pwd_encriptado:
                     
                     nombre_completo = f"{datos_usuario.get('nombres', '')} {datos_usuario.get('apellidos', '')}".strip()
                     
@@ -86,7 +91,6 @@ def obtener_login_view(page: ft.Page, on_login_success):
         )
     )
 
-    # SOLUCIÓN DE CENTRADO ABSOLUTO (Puro Flexbox)
     contenedor_centrado = ft.Row(
         controls=[
             ft.Column(

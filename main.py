@@ -1,80 +1,80 @@
 import flet as ft
-from views.login_view import obtener_login_view
+
+# Importamos todas nuestras vistas (Microservicios visuales)
 from views.dashboard_view import obtener_dashboard_view
+from views.triaje_view import obtener_triaje_view
+from views.farmacia_view import obtener_farmacia_view
+from views.reportes_view import obtener_reportes_view
 from views.historia_clinica_view import obtener_historia_clinica_view
-from views.triaje_view import obtener_triaje_view # <-- NUEVA IMPORTACIÓN
+from views.login_view import obtener_login_view
 
 def main(page: ft.Page):
-    # --- CONFIGURACIÓN DE LA VENTANA PRINCIPAL ---
-    page.title = "Sistema Médico Empresarial"
+    page.title = "Sistema Médico"
     page.theme_mode = ft.ThemeMode.LIGHT
-    page.window_width = 1200
-    page.window_height = 800
     page.padding = 0
-    page.bgcolor = ft.Colors.BLUE_GREY_50
 
-    page.usuario_actual = None
+    # 1. Creamos la variable de sesión vacía al abrir el programa
+    if not hasattr(page, "usuario_actual"):
+        page.usuario_actual = None
 
-    # --- CONTROLADORES DE SESIÓN Y ROLES ---
-    def iniciar_sesion_exitosa(datos_usuario):
-        page.usuario_actual = datos_usuario
+    # 2. Atrapamos el éxito del Login y enrutamos según el rol
+    def manejar_login_exitoso(usuario_sesion):
+        page.usuario_actual = usuario_sesion
+        rol = str(usuario_sesion.get("rol", ""))
         
-        # EL GUARDIA DE SEGURIDAD: Direcciona según el rol
-        rol = str(datos_usuario.get("rol", "")).lower()
         if rol == "enfermeria":
             cambiar_ruta("/triaje")
+        elif rol == "farmacia":
+            cambiar_ruta("/farmacia")
         else:
+            # Administrador, Médico o Recepción van al Dashboard
             cambiar_ruta("/")
 
-    def cerrar_sesion():
-        page.usuario_actual = None
-        cambiar_ruta("/login")
-
-    def navegar_a(ruta):
-        cambiar_ruta(ruta)
-
-    # --- ENRUTADOR CENTRAL DE SEGURIDAD ---
+    # 3. Gestor principal de pantallas
     def cambiar_ruta(ruta):
         page.views.clear()
-        
-        usuario_actual = getattr(page, "usuario_actual", None)
-        
-        if not usuario_actual and ruta != "/login":
+
+        # =======================================================
+        # 🛑 GUARDIÁN DE SEGURIDAD: 
+        # Si no hay usuario y quiere ir a otra parte, lo patea al login
+        # =======================================================
+        if page.usuario_actual is None and ruta != "/login":
             ruta = "/login"
 
-        # ASIGNACIÓN DE VISTAS SEGÚN LA RUTA
+        # =======================================================
+        # EVALUACIÓN DE RUTAS
+        # =======================================================
         if ruta == "/login":
-            page.views.append(obtener_login_view(page, iniciar_sesion_exitosa))
+            # Pasamos la función manejar_login_exitoso a tu archivo login_view
+            page.views.append(obtener_login_view(page, manejar_login_exitoso))
             
         elif ruta == "/":
-            page.views.append(obtener_dashboard_view(page, on_navigate=navegar_a))
+            page.views.append(obtener_dashboard_view(page, cambiar_ruta))
             
-        elif ruta == "/triaje": # <-- NUEVA RUTA PROTEGIDA
-            page.views.append(obtener_triaje_view(page, on_navigate=navegar_a))
+        elif ruta == "/triaje":
+            page.views.append(obtener_triaje_view(page, cambiar_ruta))
             
-        elif str(ruta).startswith("/paciente/"):
-            partes = str(ruta).split("/")
-            if len(partes) >= 4:
-                dni = partes[2]
-                seccion = partes[3]
-            else:
-                dni = partes[2]
-                seccion = "datos"
+        elif ruta == "/farmacia":
+            page.views.append(obtener_farmacia_view(page, cambiar_ruta))
             
-            page.views.append(
-                obtener_historia_clinica_view(
-                    page, 
-                    dni_seleccionado=dni, 
-                    seccion_actual=seccion, 
-                    on_navigate=navegar_a, 
-                    on_back=lambda: navegar_a("/") # Regresa al inicio
-                )
-            )
+        elif ruta == "/reportes":
+            page.views.append(obtener_reportes_view(page, cambiar_ruta))
             
+        elif ruta.startswith("/paciente/") and ruta.endswith("/datos"):
+            dni_extraido = ruta.split("/")[2]
+            page.views.append(obtener_historia_clinica_view(page, dni_seleccionado=dni_extraido, on_navigate=cambiar_ruta))
+
         page.update()
 
-    page.on_route_change = lambda e: cambiar_ruta(e.route)
+    # 4. Interceptar los cambios de ruta del navegador/sistema
+    def on_route_change(e):
+        cambiar_ruta(e.route)
+
+    page.on_route_change = on_route_change
+    
+    # 5. Forzamos la entrada inicial al Login
     cambiar_ruta("/login")
 
 if __name__ == "__main__":
+    # Usamos run() en lugar de app() para evitar el warning amarillo de deprecación
     ft.app(target=main)
